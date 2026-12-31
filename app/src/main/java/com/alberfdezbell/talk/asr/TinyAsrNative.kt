@@ -5,6 +5,7 @@ object TinyAsrNative {
         System.loadLibrary("talk_jni")
     }
 
+    external fun nativeGetLastError(): String
     external fun nativeLoadModels(asrPath: String, vadPath: String): Long
     external fun nativeFreeModels(modelsHandle: Long)
     external fun nativeSessionNew(modelsHandle: Long, lang: String): Long

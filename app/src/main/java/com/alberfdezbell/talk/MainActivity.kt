@@ -279,6 +279,19 @@ fun TalkScreen(vm: TalkViewModel = viewModel()) {
 
             Button(
                 onClick = {
+                    if (state.isModelLoading) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Preparando modelo offline, espera un segundo…")
+                        }
+                        return@Button
+                    }
+                    if (!state.isModelReady) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(state.modelError ?: "Error cargando modelo. Reintentando…")
+                        }
+                        vm.retryLoadModels()
+                        return@Button
+                    }
                     val hasPerm = ContextCompat.checkSelfPermission(
                         context,
                         Manifest.permission.RECORD_AUDIO
@@ -291,16 +304,13 @@ fun TalkScreen(vm: TalkViewModel = viewModel()) {
                         vm.toggleListening()
                     }
                 },
-                enabled = state.isModelReady,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(64.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = micBg,
-                    contentColor = micFg,
-                    disabledContainerColor = Color(0xFF27272A),
-                    disabledContentColor = Color(0xFF71717A)
+                    contentColor = micFg
                 )
             ) {
                 Icon(

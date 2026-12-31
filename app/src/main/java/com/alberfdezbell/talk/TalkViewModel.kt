@@ -21,6 +21,7 @@ data class TalkUiState(
     val isListening: Boolean = false,
     val isModelReady: Boolean = false,
     val isModelLoading: Boolean = true,
+    val modelError: String? = null,
     val language: String = "es",
     val showClearConfirm: Boolean = false,
     val errorMessage: String? = null
@@ -49,20 +50,35 @@ class TalkViewModel(application: Application) : AndroidViewModel(application) {
         loadModels()
     }
 
+    fun retryLoadModels() {
+        if (_uiState.value.isModelLoading || _uiState.value.isModelReady) return
+        _uiState.update { it.copy(isModelLoading = true, modelError = null, errorMessage = null) }
+        loadModels()
+    }
+
     private fun loadModels() {
         viewModelScope.launch {
+            var loadErr: String? = null
             val handle = withContext(Dispatchers.IO) {
-                runCatching {
+                try {
                     val paths = ModelExtractor.ensureModelsExtracted(getApplication())
-                    TinyAsrNative.nativeLoadModels(paths.asrPath, paths.vadPath)
-                }.getOrDefault(0L)
+                    val h = TinyAsrNative.nativeLoadModels(paths.asrPath, paths.vadPath)
+                    if (h == 0L) {
+                        loadErr = TinyAsrNative.nativeGetLastError().ifBlank { "tinyasr_load_file devolvió NULL" }
+                    }
+                    h
+                } catch (t: Throwable) {
+                    loadErr = "${t.javaClass.simpleName}: ${t.message}"
+                    0L
+                }
             }
             modelsHandle = handle
             _uiState.update {
                 it.copy(
                     isModelReady = handle != 0L,
                     isModelLoading = false,
-                    errorMessage = if (handle == 0L) "No se pudo cargar el modelo TinyASR." else null
+                    modelError = loadErr,
+                    errorMessage = loadErr
                 )
             }
         }
@@ -114,7 +130,10 @@ class TalkViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         if (newSession == 0L) {
-            _uiState.update { it.copy(errorMessage = "No se pudo iniciar la sesión de voz.") }
+            val err = runCatching { TinyAsrNative.nativeGetLastError() }.getOrDefault("")
+            _uiState.update {
+                it.copy(errorMessage = "No se pudo iniciar la sesión de voz${if (err.isNotBlank()) ": $err" else "."}")
+            }
             return
         }
 

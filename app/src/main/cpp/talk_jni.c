@@ -9,10 +9,18 @@
 #define LOG_TAG "TalkJNI"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
+static char g_last_err[512] = {0};
+
 static double monotonic_clock(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_alberfdezbell_talk_asr_TinyAsrNative_nativeGetLastError(
+        JNIEnv *env, jobject thiz) {
+    return (*env)->NewStringUTF(env, g_last_err);
 }
 
 JNIEXPORT jlong JNICALL
@@ -20,15 +28,15 @@ Java_com_alberfdezbell_talk_asr_TinyAsrNative_nativeLoadModels(
         JNIEnv *env, jobject thiz, jstring asr_path, jstring vad_path) {
     const char *c_asr = (*env)->GetStringUTFChars(env, asr_path, NULL);
     const char *c_vad = (*env)->GetStringUTFChars(env, vad_path, NULL);
-    char err[512] = {0};
+    g_last_err[0] = '\0';
 
-    tinyasr_models *models = tinyasr_load_file(c_asr, c_vad, err, sizeof(err));
+    tinyasr_models *models = tinyasr_load_file(c_asr, c_vad, g_last_err, sizeof(g_last_err));
 
     (*env)->ReleaseStringUTFChars(env, asr_path, c_asr);
     (*env)->ReleaseStringUTFChars(env, vad_path, c_vad);
 
     if (models == NULL) {
-        LOGE("tinyasr_load_file failed: %s", err);
+        LOGE("tinyasr_load_file failed: %s", g_last_err);
         return 0L;
     }
 
@@ -51,15 +59,15 @@ Java_com_alberfdezbell_talk_asr_TinyAsrNative_nativeSessionNew(
     if (models_handle == 0L) return 0L;
     tinyasr_models *models = (tinyasr_models *)(intptr_t)models_handle;
     const char *c_lang = (*env)->GetStringUTFChars(env, lang, NULL);
-    char err[512] = {0};
+    g_last_err[0] = '\0';
 
     tinyasr_session *session = tinyasr_session_new(
-            models, c_lang, monotonic_clock, 0, 0, err, sizeof(err));
+            models, c_lang, monotonic_clock, 0, 0, g_last_err, sizeof(g_last_err));
 
     (*env)->ReleaseStringUTFChars(env, lang, c_lang);
 
     if (session == NULL) {
-        LOGE("tinyasr_session_new failed: %s", err);
+        LOGE("tinyasr_session_new failed: %s", g_last_err);
         return 0L;
     }
     return (jlong)(intptr_t)session;
