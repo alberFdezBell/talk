@@ -11,9 +11,9 @@ data class ModelPaths(
 )
 
 object ModelExtractor {
-    private const val ASR_ASSET = "en-es-it-pt.tzf.gz"
+    private const val ASR_ASSET = "en-es-it-pt.tzf.dat"
     private const val ASR_FILE = "en-es-it-pt.tzf"
-    private const val VAD_ASSET = "silero_vad.onnx.gz"
+    private const val VAD_ASSET = "silero_vad.onnx.dat"
     private const val VAD_FILE = "silero_vad.onnx"
 
     fun ensureModelsExtracted(context: Context): ModelPaths {

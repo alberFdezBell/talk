@@ -74,7 +74,7 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("gz", "tzf", "onnx")
+        noCompress += listOf("dat", "tzf", "onnx")
     }
 }
 

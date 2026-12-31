@@ -41,8 +41,8 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/dkaraush/tinyasr.git app/src/main/cpp/tinyasr
           mkdir -p app/src/main/assets
-          cp app/src/main/cpp/tinyasr/models/en-es-it-pt.tzf.gz app/src/main/assets/
-          cp app/src/main/cpp/tinyasr/models/silero_vad.onnx.gz app/src/main/assets/
+          cp app/src/main/cpp/tinyasr/models/en-es-it-pt.tzf.gz app/src/main/assets/en-es-it-pt.tzf.dat
+          cp app/src/main/cpp/tinyasr/models/silero_vad.onnx.gz app/src/main/assets/silero_vad.onnx.dat
 
       - name: Build TinyASR static library for Android
         run: |
