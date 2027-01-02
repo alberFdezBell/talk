@@ -433,15 +433,15 @@ private fun HelpTutorialDialog(
                 )
                 TutorialStep(
                     number = "2",
-                    text = "Entra en Administrar teclados o en Entrada de voz / Reconocimiento de voz."
+                    text = "Entra en Administrar teclados y activa Talk (así aparecerá como método de entrada por voz)."
                 )
                 TutorialStep(
                     number = "3",
-                    text = "En el proveedor de reconocimiento de voz predeterminado, selecciona Talk en lugar del servicio de Google."
+                    text = "Si usas un teclado compatible con dictado externo, su botón de micrófono abrirá Talk directamente."
                 )
                 TutorialStep(
                     number = "4",
-                    text = "Nota sobre el teclado: si el micrófono del teclado sigue abriendo el dictado de Google, desactiva la escritura por voz propia del teclado o usa un teclado compatible con el servicio del sistema."
+                    text = "También puedes cambiar entre tu teclado y Talk manteniendo pulsada la barra espaciadora o tocando el icono de teclado."
                 )
             }
         },
