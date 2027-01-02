@@ -1,8 +1,10 @@
 package com.alberfdezbell.talk
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -23,8 +25,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Mic
@@ -35,6 +40,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -171,7 +177,7 @@ fun TalkScreen(vm: TalkViewModel = viewModel()) {
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Minimal header with app title & quick ES/EN selector
+            // Minimal header with app title & help icon
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -196,16 +202,11 @@ fun TalkScreen(vm: TalkViewModel = viewModel()) {
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    LanguageChip(
-                        label = "ES",
-                        selected = state.language == "es",
-                        onClick = { vm.setLanguage("es") }
-                    )
-                    LanguageChip(
-                        label = "EN",
-                        selected = state.language == "en",
-                        onClick = { vm.setLanguage("en") }
+                IconButton(onClick = { vm.openHelpTutorial() }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                        contentDescription = "Ayuda para configurar dictado",
+                        tint = Color(0xFFD4D4D8)
                     )
                 }
             }
@@ -382,29 +383,108 @@ fun TalkScreen(vm: TalkViewModel = viewModel()) {
             }
         )
     }
+
+    if (state.showHelpTutorial) {
+        HelpTutorialDialog(
+            onDismiss = { vm.dismissHelpTutorial() },
+            onOpenSettings = {
+                val intents = listOf(
+                    Intent(Settings.ACTION_INPUT_METHOD_SETTINGS),
+                    Intent(Settings.ACTION_SETTINGS)
+                )
+                for (intent in intents) {
+                    val launched = runCatching {
+                        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }.isSuccess
+                    if (launched) break
+                }
+            }
+        )
+    }
 }
 
 @Composable
-private fun LanguageChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
+private fun HelpTutorialDialog(
+    onDismiss: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
-        color = if (selected) Color.White else Color(0xFF1F1F23)
-    ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center
-        ) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = {
             Text(
-                text = label,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (selected) Color(0xFF0A0A0C) else Color(0xFFA1A1AA)
+                text = "Usar Talk como dictado del sistema",
+                fontWeight = FontWeight.SemiBold
             )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Puedes poner Talk como motor de dictado por voz en todo el móvil:",
+                    fontSize = 14.sp,
+                    color = Color(0xFFD4D4D8)
+                )
+                TutorialStep(
+                    number = "1",
+                    text = "Abre Ajustes → Ajustes adicionales (o Sistema) → Idiomas e introducción de texto."
+                )
+                TutorialStep(
+                    number = "2",
+                    text = "Entra en Administrar teclados o en Entrada de voz / Reconocimiento de voz."
+                )
+                TutorialStep(
+                    number = "3",
+                    text = "En el proveedor de reconocimiento de voz predeterminado, selecciona Talk en lugar del servicio de Google."
+                )
+                TutorialStep(
+                    number = "4",
+                    text = "Nota sobre el teclado: si el micrófono del teclado sigue abriendo el dictado de Google, desactiva la escritura por voz propia del teclado o usa un teclado compatible con el servicio del sistema."
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onOpenSettings) {
+                Text("Abrir ajustes", color = Color.White, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cerrar", color = Color(0xFFA1A1AA))
+            }
         }
+    )
+}
+
+@Composable
+private fun TutorialStep(number: String, text: String) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Surface(
+            shape = RoundedCornerShape(6.dp),
+            color = Color(0xFF27272A)
+        ) {
+            Box(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = number,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
+        }
+        Text(
+            text = text,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+            color = Color(0xFFE4E4E7)
+        )
     }
 }

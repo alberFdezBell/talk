@@ -3,7 +3,7 @@ package com.alberfdezbell.talk
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.alberfdezbell.talk.asr.ModelExtractor
+import com.alberfdezbell.talk.asr.TalkAsrManager
 import com.alberfdezbell.talk.asr.TinyAsrEventParser
 import com.alberfdezbell.talk.asr.TinyAsrNative
 import com.alberfdezbell.talk.audio.AudioRecorder
@@ -22,8 +22,8 @@ data class TalkUiState(
     val isModelReady: Boolean = false,
     val isModelLoading: Boolean = true,
     val modelError: String? = null,
-    val language: String = "es",
     val showClearConfirm: Boolean = false,
+    val showHelpTutorial: Boolean = false,
     val errorMessage: String? = null
 ) {
     val displayText: String
@@ -43,7 +43,6 @@ class TalkViewModel(application: Application) : AndroidViewModel(application) {
     private val audioRecorder = AudioRecorder()
     private val sessionLock = Any()
 
-    private var modelsHandle: Long = 0L
     private var sessionHandle: Long = 0L
 
     init {
@@ -58,27 +57,18 @@ class TalkViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun loadModels() {
         viewModelScope.launch {
-            var loadErr: String? = null
-            val handle = withContext(Dispatchers.IO) {
-                try {
-                    val paths = ModelExtractor.ensureModelsExtracted(getApplication())
-                    val h = TinyAsrNative.nativeLoadModels(paths.asrPath, paths.vadPath)
-                    if (h == 0L) {
-                        loadErr = TinyAsrNative.nativeGetLastError().ifBlank { "tinyasr_load_file devolvió NULL" }
-                    }
-                    h
-                } catch (t: Throwable) {
-                    loadErr = "${t.javaClass.simpleName}: ${t.message}"
-                    0L
-                }
+            val result = withContext(Dispatchers.IO) {
+                TalkAsrManager.ensureLoaded(getApplication())
             }
-            modelsHandle = handle
+            val err = result.exceptionOrNull()?.let {
+                it.message ?: "${it.javaClass.simpleName}"
+            }
             _uiState.update {
                 it.copy(
-                    isModelReady = handle != 0L,
+                    isModelReady = result.isSuccess,
                     isModelLoading = false,
-                    modelError = loadErr,
-                    errorMessage = loadErr
+                    modelError = err,
+                    errorMessage = err
                 )
             }
         }
@@ -105,28 +95,15 @@ class TalkViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun setLanguage(lang: String) {
-        if (_uiState.value.language == lang) return
-        val wasListening = _uiState.value.isListening
-        if (wasListening) {
-            pauseListening()
-        }
-        _uiState.update { it.copy(language = lang) }
-        if (wasListening) {
-            startListening()
-        }
-    }
-
     private fun startListening() {
         if (!_uiState.value.isModelReady || _uiState.value.isListening) return
 
-        val lang = _uiState.value.language
         val newSession = synchronized(sessionLock) {
             if (sessionHandle != 0L) {
                 TinyAsrNative.nativeSessionFree(sessionHandle)
                 sessionHandle = 0L
             }
-            TinyAsrNative.nativeSessionNew(modelsHandle, lang)
+            TalkAsrManager.newSession("es")
         }
 
         if (newSession == 0L) {
@@ -238,6 +215,14 @@ class TalkViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun openHelpTutorial() {
+        _uiState.update { it.copy(showHelpTutorial = true) }
+    }
+
+    fun dismissHelpTutorial() {
+        _uiState.update { it.copy(showHelpTutorial = false) }
+    }
+
     fun clearError() {
         _uiState.update { it.copy(errorMessage = null) }
     }
@@ -250,10 +235,6 @@ class TalkViewModel(application: Application) : AndroidViewModel(application) {
                 TinyAsrNative.nativeSessionFree(sessionHandle)
                 sessionHandle = 0L
             }
-        }
-        if (modelsHandle != 0L) {
-            TinyAsrNative.nativeFreeModels(modelsHandle)
-            modelsHandle = 0L
         }
     }
 }
