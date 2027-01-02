@@ -23,11 +23,11 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install Android SDK & NDK components
+      - name: Accept Android SDK licenses & install NDK
         run: |
           SDKMGR="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMGR" --licenses > /dev/null || true
-          "$SDKMGR" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+          "$SDKMGR" "platforms;android-37" "ndk;28.0.13004108"
 
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -67,8 +67,6 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.10.2"
 
       - name: Build signed Release APK
         env:
@@ -76,7 +74,9 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD || 'talk-release-pass' }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'talk' }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'talk-release-pass' }}
-        run: gradle assembleRelease --no-daemon
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
 
       - name: Prepare APK artifact
         run: |
@@ -88,5 +88,5 @@ jobs:
           tag_name: v1.0.${{ github.run_number }}
           name: Talk v1.0.${{ github.run_number }}
           body: |
-            Build automático de **Talk** (TinyASR offline `en-es-it-pt`).
+            Build automático de **Talk** (Teclado completo + TinyASR offline `es`).
           files: Talk-v1.0.${{ github.run_number }}.apk

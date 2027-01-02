@@ -7,6 +7,7 @@ import com.alberfdezbell.talk.asr.TalkAsrManager
 import com.alberfdezbell.talk.asr.TinyAsrEventParser
 import com.alberfdezbell.talk.asr.TinyAsrNative
 import com.alberfdezbell.talk.audio.AudioRecorder
+import com.alberfdezbell.talk.ime.HeliBoardMigration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +25,8 @@ data class TalkUiState(
     val modelError: String? = null,
     val showClearConfirm: Boolean = false,
     val showHelpTutorial: Boolean = false,
+    val showMigrationScreen: Boolean = false,
+    val isHeliBoardInstalled: Boolean = false,
     val errorMessage: String? = null
 ) {
     val displayText: String
@@ -46,7 +49,30 @@ class TalkViewModel(application: Application) : AndroidViewModel(application) {
     private var sessionHandle: Long = 0L
 
     init {
+        checkHeliBoard()
         loadModels()
+    }
+
+    private fun checkHeliBoard() {
+        val installed = HeliBoardMigration.findInstalledHeliBoardPackage(getApplication()) != null
+        val shouldPrompt = HeliBoardMigration.shouldPromptMigration(getApplication())
+        _uiState.update {
+            it.copy(
+                isHeliBoardInstalled = installed,
+                showMigrationScreen = shouldPrompt
+            )
+        }
+    }
+
+    fun openMigrationScreen() {
+        _uiState.update { it.copy(showMigrationScreen = true) }
+    }
+
+    fun dismissMigrationScreen(markHandled: Boolean = true) {
+        if (markHandled) {
+            HeliBoardMigration.markMigrationHandled(getApplication())
+        }
+        _uiState.update { it.copy(showMigrationScreen = false) }
     }
 
     fun retryLoadModels() {

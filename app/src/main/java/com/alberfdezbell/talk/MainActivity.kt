@@ -32,8 +32,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -79,6 +81,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.alberfdezbell.talk.ime.HeliBoardMigration
+import helium314.keyboard.settings.SettingsActivity
 import kotlinx.coroutines.launch
 
 private val TalkColorScheme = darkColorScheme(
@@ -154,6 +158,24 @@ fun TalkScreen(vm: TalkViewModel = viewModel()) {
         }
     }
 
+    val backupPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val result = HeliBoardMigration.importBackupZip(context, uri)
+            scope.launch {
+                if (result.isSuccess) {
+                    vm.dismissMigrationScreen(markHandled = true)
+                    snackbarHostState.showSnackbar("Configuración importada (${result.getOrDefault(0)} archivos).")
+                } else {
+                    snackbarHostState.showSnackbar(
+                        result.exceptionOrNull()?.message ?: "Error al importar la copia de seguridad."
+                    )
+                }
+            }
+        }
+    }
+
     LaunchedEffect(state.errorMessage) {
         val msg = state.errorMessage
         if (msg != null) {
@@ -202,12 +224,26 @@ fun TalkScreen(vm: TalkViewModel = viewModel()) {
                     }
                 }
 
-                IconButton(onClick = { vm.openHelpTutorial() }) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.HelpOutline,
-                        contentDescription = "Ayuda para configurar dictado",
-                        tint = Color(0xFFD4D4D8)
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = {
+                        context.startActivity(
+                            Intent(context, SettingsActivity::class.java)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }) {
+                        Icon(
+                            imageVector = Icons.Default.Keyboard,
+                            contentDescription = "Ajustes del teclado",
+                            tint = Color(0xFFD4D4D8)
+                        )
+                    }
+                    IconButton(onClick = { vm.openHelpTutorial() }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                            contentDescription = "Ayuda para configurar dictado",
+                            tint = Color(0xFFD4D4D8)
+                        )
+                    }
                 }
             }
 
@@ -387,6 +423,12 @@ fun TalkScreen(vm: TalkViewModel = viewModel()) {
     if (state.showHelpTutorial) {
         HelpTutorialDialog(
             onDismiss = { vm.dismissHelpTutorial() },
+            onOpenMigration = if (state.isHeliBoardInstalled) {
+                {
+                    vm.dismissHelpTutorial()
+                    vm.openMigrationScreen()
+                }
+            } else null,
             onOpenSettings = {
                 val intents = listOf(
                     Intent(Settings.ACTION_INPUT_METHOD_SETTINGS),
@@ -401,19 +443,44 @@ fun TalkScreen(vm: TalkViewModel = viewModel()) {
             }
         )
     }
+
+    if (state.showMigrationScreen) {
+        HeliBoardMigrationDialog(
+            onImportBackup = {
+                backupPickerLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+            },
+            onApplyRecommended = {
+                HeliBoardMigration.applyRecommendedSettings(context)
+                vm.dismissMigrationScreen(markHandled = true)
+                scope.launch {
+                    snackbarHostState.showSnackbar("Teclado configurado (fila de números, emojis y sin autocorrección).")
+                }
+            },
+            onOpenHeliBoard = {
+                if (!HeliBoardMigration.openHeliBoardApp(context)) {
+                    scope.launch {
+                        snackbarHostState.showSnackbar("No se pudo abrir HeliBoard.")
+                    }
+                }
+            },
+            onDismiss = { vm.dismissMigrationScreen(markHandled = true) }
+        )
+    }
 }
 
 @Composable
-private fun HelpTutorialDialog(
-    onDismiss: () -> Unit,
-    onOpenSettings: () -> Unit
+private fun HeliBoardMigrationDialog(
+    onImportBackup: () -> Unit,
+    onApplyRecommended: () -> Unit,
+    onOpenHeliBoard: () -> Unit,
+    onDismiss: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         title = {
             Text(
-                text = "Usar Talk como dictado del sistema",
+                text = "Migrar desde HeliBoard",
                 fontWeight = FontWeight.SemiBold
             )
         },
@@ -423,7 +490,78 @@ private fun HelpTutorialDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Puedes poner Talk como motor de dictado por voz en todo el móvil:",
+                    text = "Hemos detectado que ya tienes HeliBoard instalado. Como Android aísla los datos entre apps, puedes migrar tu configuración así:",
+                    fontSize = 14.sp,
+                    color = Color(0xFFD4D4D8)
+                )
+                TutorialStep(
+                    number = "1",
+                    text = "Si quieres conservar tus ajustes exactos: abre HeliBoard → Copia de seguridad → Exportar (.zip) e impórtalo aquí."
+                )
+                TutorialStep(
+                    number = "2",
+                    text = "O aplica directamente la configuración recomendada (fila de números, botón de emojis y sin autocorrección)."
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Button(
+                    onClick = onImportBackup,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.White,
+                        contentColor = Color(0xFF0A0A0C)
+                    )
+                ) {
+                    Text("Importar respaldo (.zip)", fontWeight = FontWeight.SemiBold)
+                }
+                FilledTonalButton(
+                    onClick = onApplyRecommended,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = Color(0xFF27272A),
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text("Aplicar config. recomendada")
+                }
+                OutlinedButton(
+                    onClick = onOpenHeliBoard,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Abrir HeliBoard para exportar", color = Color(0xFFD4D4D8))
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Ahora no", color = Color(0xFFA1A1AA))
+            }
+        }
+    )
+}
+
+@Composable
+private fun HelpTutorialDialog(
+    onDismiss: () -> Unit,
+    onOpenMigration: (() -> Unit)? = null,
+    onOpenSettings: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = {
+            Text(
+                text = "Usar Talk como teclado y dictado",
+                fontWeight = FontWeight.SemiBold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Talk incluye el teclado completo con dictado por voz offline integrado:",
                     fontSize = 14.sp,
                     color = Color(0xFFD4D4D8)
                 )
@@ -433,16 +571,29 @@ private fun HelpTutorialDialog(
                 )
                 TutorialStep(
                     number = "2",
-                    text = "Entra en Administrar teclados y activa Talk (así aparecerá como método de entrada por voz)."
+                    text = "Entra en Administrar teclados y activa Talk."
                 )
                 TutorialStep(
                     number = "3",
-                    text = "Si usas un teclado compatible con dictado externo, su botón de micrófono abrirá Talk directamente."
+                    text = "Vuelve atrás a Teclado actual y selecciona Talk."
                 )
                 TutorialStep(
                     number = "4",
-                    text = "También puedes cambiar entre tu teclado y Talk manteniendo pulsada la barra espaciadora o tocando el icono de teclado."
+                    text = "Al pulsar el micrófono arriba a la derecha del teclado, empezará a escribir en tiempo real sin ocultar las teclas."
                 )
+                if (onOpenMigration != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    FilledTonalButton(
+                        onClick = onOpenMigration,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = Color(0xFF27272A),
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Text("Migrar configuración de HeliBoard")
+                    }
+                }
             }
         },
         confirmButton = {

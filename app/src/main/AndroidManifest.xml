@@ -1,27 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.READ_USER_DICTIONARY" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WRITE_USER_DICTIONARY" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+
+    <queries>
+        <package android:name="helium314.keyboard" />
+        <package android:name="helium314.keyboard.debug" />
+        <package android:name="org.dslul.openboard.inputmethod.latin" />
+    </queries>
 
     <application
+        android:name="helium314.keyboard.latin.App"
         android:allowBackup="true"
+        android:defaultToDeviceProtectedStorage="true"
+        android:directBootAware="true"
+        android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Talk">
-        <activity
-            android:name=".MainActivity"
-            android:exported="true"
-            android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+        tools:remove="android:appComponentFactory"
+        tools:targetApi="33">
 
+        <!-- Talk Keyboard (HeliBoard + integrated TinyASR voice) -->
         <service
-            android:name=".tile.TalkTileService"
+            android:name="helium314.keyboard.latin.LatinIME"
+            android:directBootAware="true"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method_dummy" />
+        </service>
+
+        <!-- Talk Quick Settings Tile -->
+        <service
+            android:name="com.alberfdezbell.talk.tile.TalkTileService"
             android:exported="true"
             android:icon="@drawable/ic_tile_mic"
             android:label="@string/app_name"
@@ -31,8 +56,9 @@
             </intent-filter>
         </service>
 
+        <!-- Talk System Speech Recognition Service -->
         <service
-            android:name=".speech.TalkRecognitionService"
+            android:name="com.alberfdezbell.talk.speech.TalkRecognitionService"
             android:exported="true"
             android:label="@string/app_name">
             <intent-filter>
@@ -45,17 +71,112 @@
         </service>
 
         <service
-            android:name=".ime.TalkImeService"
+            android:name="helium314.keyboard.latin.spellcheck.AndroidSpellCheckerService"
             android:exported="true"
-            android:label="@string/app_name"
-            android:permission="android.permission.BIND_INPUT_METHOD">
+            android:label="@string/spell_checker_service_name"
+            android:permission="android.permission.BIND_TEXT_SERVICE">
             <intent-filter>
-                <action android:name="android.view.InputMethod" />
+                <action android:name="android.service.textservice.SpellCheckerService" />
             </intent-filter>
             <meta-data
-                android:name="android.view.im"
-                android:resource="@xml/method" />
+                android:name="android.view.textservice.scs"
+                android:resource="@xml/spellchecker" />
         </service>
+
+        <!-- Talk Main Dictation Screen (Launcher) -->
+        <activity
+            android:name="com.alberfdezbell.talk.MainActivity"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.Talk"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Keyboard Settings Activity -->
+        <activity
+            android:name="helium314.keyboard.settings.SettingsActivity"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:theme="@style/platformActivityTheme"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name="helium314.keyboard.settings.SettingsActivity2"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:theme="@style/platformActivityTheme"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="*"
+                    android:mimeType="application/octet-stream"
+                    android:pathPattern=".*\\.dict"
+                    android:scheme="content" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name="helium314.keyboard.latin.spellcheck.SpellCheckerSettingsActivity"
+            android:exported="true"
+            android:label="@string/spell_checker_service_name"
+            android:theme="@style/platformActivityTheme">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name="helium314.keyboard.keyboard.emoji.EmojiSearchActivity"
+            android:configChanges="orientation|screenSize"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:theme="@style/TransparentActivityTheme"
+            android:windowSoftInputMode="adjustResize|stateAlwaysVisible" />
+
+        <receiver
+            android:name="helium314.keyboard.latin.SystemBroadcastReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.USER_INITIALIZE" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <provider
+            android:name="helium314.keyboard.latin.database.ClipboardContentProvider"
+            android:authorities="@string/clipboard_provider_authority"
+            android:enabled="true"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/clipboard_provider_path" />
+        </provider>
+
+        <provider
+            android:name="helium314.keyboard.settings.screens.gesturedata.GestureFileProvider"
+            android:authorities="@string/gesture_data_provider_authority"
+            android:enabled="true"
+            android:grantUriPermissions="true"
+            android:exported="false">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/gesture_data_paths" />
+        </provider>
+
     </application>
 
 </manifest>
